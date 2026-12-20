@@ -47,9 +47,12 @@ jobs:
           mkdir -p build artifacts
           cd ios
           WORKSPACE=$(ls -d *.xcworkspace | head -1)
-          SCHEME=$(xcodebuild -list -workspace "$WORKSPACE" -json | python3 -c "import sys,json; print(json.load(sys.stdin)['workspace']['schemes'][0])")
+          PROJECT=$(ls -d *.xcodeproj | grep -v '^Pods\.xcodeproj$' | head -1)
+          SCHEME="${PROJECT%.xcodeproj}"
           echo "Workspace: $WORKSPACE"
+          echo "Project: $PROJECT"
           echo "Scheme: $SCHEME"
+          xcodebuild -list -workspace "$WORKSPACE" || true
           xcodebuild clean archive \
             -workspace "$WORKSPACE" \
             -scheme "$SCHEME" \
