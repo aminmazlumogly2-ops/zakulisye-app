@@ -1,0 +1,89 @@
+name: Build iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'assets/**'
+      - 'app.json'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tsconfig.json'
+      - '.github/workflows/build-ipa.yml'
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Select newest Xcode
+        run: |
+          LATEST=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -1)
+          echo "Xcode: $LATEST"
+          sudo xcode-select -s "$LATEST/Contents/Developer"
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i iphoneos || true
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Prebuild iOS project
+        run: npx expo prebuild --platform ios --clean
+
+      - name: Build unsigned archive
+        run: |
+          set -o pipefail
+          mkdir -p build artifacts
+          cd ios
+          WORKSPACE=$(ls -d *.xcworkspace | head -1)
+          SCHEME=$(xcodebuild -list -workspace "$WORKSPACE" -json | python3 -c "import sys,json; print(json.load(sys.stdin)['workspace']['schemes'][0])")
+          echo "Workspace: $WORKSPACE"
+          echo "Scheme: $SCHEME"
+          xcodebuild clean archive \
+            -workspace "$WORKSPACE" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -archivePath "$PWD/../build/App.xcarchive" \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGN_ENTITLEMENTS="" > "$PWD/../build/xcodebuild.log" 2>&1 || { tail -n 200 "$PWD/../build/xcodebuild.log"; exit 1; }
+          tail -n 15 "$PWD/../build/xcodebuild.log"
+
+      - name: Package IPA
+        run: |
+          set -e
+          mkdir -p Payload artifacts
+          APP=$(find build/App.xcarchive/Products/Applications -maxdepth 1 -name '*.app' -type d | head -1)
+          if [ -z "$APP" ]; then
+            echo "App bundle not found, searching:"
+            find build -name '*.app' -maxdepth 6
+            exit 1
+          fi
+          echo "App: $APP"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleDisplayName" "$APP/Info.plist" || true
+          cp -R "$APP" Payload/
+          zip -qry artifacts/Zakulisye-unsigned.ipa Payload
+          ls -lh artifacts/Zakulisye-unsigned.ipa
+          unzip -l artifacts/Zakulisye-unsigned.ipa | head -n 25
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Zakulisye-unsigned-ipa
+          path: artifacts/Zakulisye-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7

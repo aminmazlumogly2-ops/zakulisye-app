@@ -1,0 +1,43 @@
+{
+  "expo": {
+    "name": "Zakulisye",
+    "slug": "zakulisye-app",
+    "scheme": "zakulisye",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.zakulisye.app",
+      "buildNumber": "1",
+      "infoPlist": {
+        "CFBundleDisplayName": "Закулисье",
+        "NSCameraUsageDescription": "Камера нужна, чтобы добавлять фото и видео к ролям и тренингам.",
+        "NSMicrophoneUsageDescription": "Микрофон нужен для диктофона и записи речевых проб.",
+        "NSPhotoLibraryUsageDescription": "Доступ к галерее нужен, чтобы прикреплять фото и видео к ролям.",
+        "NSPhotoLibraryAddUsageDescription": "Сохранение фото и видео в галерею.",
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "package": "com.zakulisye.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      }
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-sqlite",
+      "expo-secure-store",
+      "expo-audio",
+      "expo-sharing",
+      "expo-router"
+    ]
+  }
+}
