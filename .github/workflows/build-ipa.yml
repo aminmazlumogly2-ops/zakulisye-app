@@ -15,7 +15,7 @@ on:
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 60
     steps:
       - name: Checkout
@@ -62,7 +62,8 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGN_ENTITLEMENTS="" > "$PWD/../build/xcodebuild.log" 2>&1 || { tail -n 200 "$PWD/../build/xcodebuild.log"; exit 1; }
+            CODE_SIGN_ENTITLEMENTS="" \
+            ENABLE_USER_SCRIPT_SANDBOXING=NO > "$PWD/../build/xcodebuild.log" 2>&1 || { grep -n -i -E "error:|failed|ExpoModulesJSI|sandbox" "$PWD/../build/xcodebuild.log" | tail -n 80; tail -n 120 "$PWD/../build/xcodebuild.log"; exit 1; }
           tail -n 15 "$PWD/../build/xcodebuild.log"
 
       - name: Package IPA
@@ -72,7 +73,7 @@ jobs:
           APP=$(find build/App.xcarchive/Products/Applications -maxdepth 1 -name '*.app' -type d | head -1)
           if [ -z "$APP" ]; then
             echo "App bundle not found, searching:"
-            find build -name '*.app' -maxdepth 6
+            find build -maxdepth 8 -name '*.app'
             exit 1
           fi
           echo "App: $APP"
