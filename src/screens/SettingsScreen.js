@@ -275,6 +275,17 @@ export default function SettingsScreen({ mode, setMode, onChanged, version }) {
   const bookStatus = book ? textStatusOfBook(book) : null;
   const customBooks = books.filter((b) => !b.builtin).length;
 
+  if (reader) {
+    return (
+      <BookReader
+        key={`${reader.book?.id}:${reader.chapterId}`}
+        onClose={() => setReader(null)}
+        book={reader.book}
+        chapterId={reader.chapterId}
+      />
+    );
+  }
+
   return (
     <Screen>
       <LargeTitle sub={status.connected ? status.label : status.label}>Настройки</LargeTitle>
@@ -368,7 +379,7 @@ export default function SettingsScreen({ mode, setMode, onChanged, version }) {
       </Group>
 
       <Text style={{ marginHorizontal: 20, fontSize: 12, color: theme.text3, lineHeight: 17, marginBottom: 10 }}>
-        Хранение локальное: SQLite-база zakulisye.db, папки books, plays и media лежат в Documents приложения. Своих книг: {customBooks}, своих упражнений: {customCount}. Версия 2.0.
+        Хранение локальное: SQLite-база zakulisye.db, папки books, plays и media лежат в Documents приложения. Своих книг: {customBooks}, своих упражнений: {customCount}. Версия 2.1.
       </Text>
 
       {/* Книга: карточка */}
@@ -487,16 +498,6 @@ export default function SettingsScreen({ mode, setMode, onChanged, version }) {
         <Field label="Автор" value={manual.author} onChangeText={(v) => setManual({ ...manual, author: v })} placeholder="Автор" />
         <Field label="Текст книги" value={manual.text} onChangeText={(v) => setManual({ ...manual, text: v })} placeholder="Вставьте текст книги или её конспект" multiline />
       </Sheet>
-
-      {reader ? (
-        <BookReader
-          key={`${reader.book?.id}:${reader.chapterId}`}
-          visible
-          onClose={() => setReader(null)}
-          book={reader.book}
-          chapterId={reader.chapterId}
-        />
-      ) : null}
     </Screen>
   );
 }

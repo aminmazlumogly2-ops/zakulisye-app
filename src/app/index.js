@@ -5,7 +5,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useTheme } from '../theme';
 import RolesScreen from '../screens/RolesScreen';
 import RoleHomeScreen from '../screens/RoleHomeScreen';
-import { BioScreen, CoreScreen, ScenesScreen, MediaScreen, NotesScreen } from '../screens/RoleSubScreens';
+import { BioScreen, CoreScreen, ScenesScreen, MediaScreen, NotesScreen, MentorChatScreen } from '../screens/RoleSubScreens';
 import TrainingScreen from '../screens/TrainingScreen';
 import MentorScreen from '../screens/MentorScreen';
 import PracticeScreen from '../screens/PracticeScreen';
@@ -52,13 +52,15 @@ export default function HomeRoute() {
   let content;
   if (roleId) {
     const backHome = () => setSub(null);
-    const common = { roleId, version, onChanged: bump, onBack: backHome };
+    const openMentorInRole = () => setSub('mentor');
+    const common = { roleId, version, onChanged: bump, onBack: backHome, onOpenMentor: openMentorInRole };
     if (!sub) content = <RoleHomeScreen roleId={roleId} version={version} onChanged={bump} onOpenSub={setSub} onBack={() => { setRoleId(null); setSub(null); }} />;
     else if (sub === 'bio') content = <BioScreen {...common} />;
     else if (sub === 'core') content = <CoreScreen {...common} />;
     else if (sub === 'scenes') content = <ScenesScreen {...common} />;
     else if (sub === 'media') content = <MediaScreen {...common} />;
     else if (sub === 'notes') content = <NotesScreen {...common} />;
+    else if (sub === 'mentor') content = <MentorChatScreen roleId={roleId} version={version} onBack={backHome} onOpenSettings={openSettings} />;
   } else if (tab === 'roles') {
     content = <RolesScreen version={version} onChanged={bump} onOpenRole={openRole} />;
   } else if (tab === 'training') {

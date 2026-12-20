@@ -8,9 +8,10 @@ import {
   getRole, listPlays, addPlay, deletePlay, updatePlayAnalysis, listScenes, addScene, deleteScene,
   listMedia, addMedia, deleteMedia, updateMediaAnalysis, listNotes, addNote, deleteNote, updateRole,
 } from '../db';
-import { askMentor, analyzeMedia, analyzePlay } from '../ai';
+import { analyzeMedia, analyzePlay } from '../ai';
 import { pickFiles, persistAsset, importTextFile, kindOf, guessMime } from '../files';
-import { Screen, Group, Row, SectionHeader, Sheet, Field, Button, useToast, Pill, Loader, SourceTag } from '../components/ui';
+import { Screen, Group, Row, SectionHeader, Sheet, Field, Button, useToast, Pill, Loader } from '../components/ui';
+import MentorChat from '../components/MentorChat';
 
 function SubHeader({ title, onBack }) {
   const { theme } = useTheme();
@@ -26,13 +27,11 @@ function SubHeader({ title, onBack }) {
 }
 
 /* ---------------- Биография ---------------- */
-export function BioScreen({ roleId, onBack, onChanged, version }) {
+export function BioScreen({ roleId, onBack, onChanged, onOpenMentor, version }) {
   const { theme } = useTheme();
   const toast = useToast();
   const [role, setRole] = useState(null);
   const [text, setText] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [ai, setAi] = useState(null);
 
   useEffect(() => { getRole(roleId).then((r) => { setRole(r); setText(r?.bio || ''); }); }, [roleId, version]);
 
@@ -41,17 +40,6 @@ export function BioScreen({ roleId, onBack, onChanged, version }) {
     await updateRole(roleId, { ...role, bio: text });
     toast('Биография сохранена');
     onChanged();
-  }
-
-  async function askAI() {
-    setBusy(true);
-    try {
-      const plays = await listPlays(roleId);
-      const res = await askMentor({ role, plays, message: 'Собери подробную биографию роли: происхождение, характер, цели, страхи, отношения. Опирайся на текст пьесы, все файлы роли и книги приложения.' });
-      setAi(res);
-    } catch (e) {
-      toast(`Ошибка: ${e.message}`);
-    } finally { setBusy(false); }
   }
 
   if (!role) return <Loader />;
@@ -72,27 +60,21 @@ export function BioScreen({ roleId, onBack, onChanged, version }) {
       </Group>
       <View style={{ flexDirection: 'row', paddingHorizontal: 16 }}>
         <Button title="Сохранить" onPress={save} style={{ flex: 1, marginRight: 10 }} />
-        <Button title={busy ? 'Наставник…' : 'С Наставником'} kind="secondary" onPress={busy ? undefined : askAI} style={{ flex: 1 }} />
+        <Button title="Чат с Наставником" kind="secondary" onPress={onOpenMentor} style={{ flex: 1 }} />
       </View>
-
-      <Sheet visible={!!ai} onClose={() => setAi(null)} title="Наставник" footer={
-        <Button title="Сохранить в биографию" onPress={async () => { await updateRole(roleId, { ...role, bio: ai.text }); setText(ai.text); setAi(null); toast('Биография обновлена'); onChanged(); }} />
-      }>
-        <Text style={{ fontSize: 15, color: theme.text, lineHeight: 23 }} selectable>{ai?.text}</Text>
-        <SourceTag source={ai?.offline ? 'Офлайн-база книг' : `Модель: ${ai?.model}${ai?.providerName ? ` · ${ai.providerName}` : ''}`} />
-      </Sheet>
+      <Text style={{ marginHorizontal: 20, marginTop: 10, fontSize: 12, color: theme.text3, lineHeight: 17 }}>
+        Здесь только ваша биография роли. С Наставником можно поговорить в отдельном чате — его ответы не заменяют и не дописывают текст сюда.
+      </Text>
     </Screen>
   );
 }
 
 /* ---------------- Разбор ---------------- */
-export function CoreScreen({ roleId, onBack, onChanged, version }) {
+export function CoreScreen({ roleId, onBack, onChanged, onOpenMentor, version }) {
   const { theme } = useTheme();
   const toast = useToast();
   const [role, setRole] = useState(null);
   const [text, setText] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [ai, setAi] = useState(null);
 
   useEffect(() => { getRole(roleId).then((r) => { setRole(r); setText(r?.core || ''); }); }, [roleId, version]);
 
@@ -100,17 +82,6 @@ export function CoreScreen({ roleId, onBack, onChanged, version }) {
     await updateRole(roleId, { ...role, core: text });
     toast('Разбор сохранён');
     onChanged();
-  }
-
-  async function askAI() {
-    setBusy(true);
-    try {
-      const plays = await listPlays(roleId);
-      const res = await askMentor({ role, plays, message: 'Сделай разбор роли: сверхзадача, сквозное действие, куски глаголами, главный конфликт. Учти текст пьесы, все файлы роли и книги приложения, укажи источники.' });
-      setAi(res);
-    } catch (e) {
-      toast(`Ошибка: ${e.message}`);
-    } finally { setBusy(false); }
   }
 
   if (!role) return <Loader />;
@@ -131,15 +102,11 @@ export function CoreScreen({ roleId, onBack, onChanged, version }) {
       </Group>
       <View style={{ flexDirection: 'row', paddingHorizontal: 16 }}>
         <Button title="Сохранить" onPress={save} style={{ flex: 1, marginRight: 10 }} />
-        <Button title={busy ? 'Разбираю…' : 'Разобрать с ИИ'} kind="secondary" onPress={busy ? undefined : askAI} style={{ flex: 1 }} />
+        <Button title="Чат с Наставником" kind="secondary" onPress={onOpenMentor} style={{ flex: 1 }} />
       </View>
-
-      <Sheet visible={!!ai} onClose={() => setAi(null)} title="Разбор от Наставника" footer={
-        <Button title="Сохранить в разбор" onPress={async () => { await updateRole(roleId, { ...role, core: ai.text }); setText(ai.text); setAi(null); toast('Разбор обновлён'); onChanged(); }} />
-      }>
-        <Text style={{ fontSize: 15, color: theme.text, lineHeight: 23 }} selectable>{ai?.text}</Text>
-        <SourceTag source={ai?.offline ? 'Офлайн-база книг' : `Модель: ${ai?.model}${ai?.providerName ? ` · ${ai.providerName}` : ''}`} />
-      </Sheet>
+      <Text style={{ marginHorizontal: 20, marginTop: 10, fontSize: 12, color: theme.text3, lineHeight: 17 }}>
+        Здесь только ваш разбор роли. Вопросы Наставнику — в отдельном чате: он прочитает пьесы, файлы, медиа и книги, но его ответы не вставятся в разбор сами.
+      </Text>
     </Screen>
   );
 }
@@ -558,5 +525,28 @@ export function NotesScreen({ roleId, onBack, onChanged, version }) {
         <Field label="Текст" value={text} onChangeText={setText} multiline placeholder="Что поправить на репетиции" />
       </Sheet>
     </Screen>
+  );
+}
+
+/* ---------------- Чат с Наставником по роли ---------------- */
+export function MentorChatScreen({ roleId, onBack, version, onOpenSettings }) {
+  const { theme } = useTheme();
+  const [role, setRole] = useState(null);
+
+  useEffect(() => {
+    let alive = true;
+    getRole(roleId).then((r) => { if (alive) setRole(r); }).catch(() => {});
+    return () => { alive = false; };
+  }, [roleId, version]);
+
+  if (!role) return <Loader />;
+  return (
+    <View style={{ flex: 1, backgroundColor: theme.bg }}>
+      <SubHeader title="Чат с Наставником" onBack={onBack} />
+      <Text style={{ paddingHorizontal: 20, fontSize: 12.5, color: theme.text3, lineHeight: 18, marginBottom: 6 }}>
+        Роль «{role.title}». Здесь только переписка: Наставник читает биографию, разбор, пьесы, файлы, медиа, замечания и все книги приложения, но его ответы остаются в чате и не меняют материалы роли.
+      </Text>
+      <MentorChat role={role} version={version} onOpenSettings={onOpenSettings} />
+    </View>
   );
 }

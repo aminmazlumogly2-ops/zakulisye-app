@@ -49,7 +49,8 @@ export function Screen({ children, scroll = true, style, contentStyle, refreshCo
     <ScrollView
       style={{ flex: 1, backgroundColor: theme.bg }}
       contentContainerStyle={[pad, contentStyle]}
-      keyboardShouldPersistTaps="handled"
+      keyboardShouldPersistTaps="always"
+      keyboardDismissMode="on-drag"
       refreshControl={refreshControl}
       showsVerticalScrollIndicator={false}
     >
@@ -171,8 +172,11 @@ export function Loader() {
 export function Sheet({ visible, onClose, title, children, footer }) {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
+  // Не держим Modal смонтированным, когда он скрыт: иначе на iOS прозрачное окно
+  // модалки может остаться поверх экрана и перехватывать все нажатия.
+  if (!visible) return null;
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
         <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)' }} onPress={onClose} />
         <View style={{ backgroundColor: theme.surface, borderTopLeftRadius: 18, borderTopRightRadius: 18, paddingBottom: insets.bottom + 12, maxHeight: '86%' }}>
@@ -180,7 +184,7 @@ export function Sheet({ visible, onClose, title, children, footer }) {
             <View style={{ width: 38, height: 5, borderRadius: 3, backgroundColor: theme.border }} />
           </View>
           {title ? <Text style={{ fontSize: 20, fontWeight: '700', color: theme.text, paddingHorizontal: 18, paddingTop: 12 }}>{title}</Text> : null}
-          <ScrollView style={{ paddingHorizontal: 18 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: 12, paddingBottom: 8 }}>
+          <ScrollView style={{ paddingHorizontal: 18 }} keyboardShouldPersistTaps="always" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingTop: 12, paddingBottom: 8 }}>
             {children}
           </ScrollView>
           {footer ? <View style={{ paddingHorizontal: 18, paddingTop: 8 }}>{footer}</View> : null}

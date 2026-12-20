@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Image, Linking, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import { useTheme } from '../theme';
 import { EXERCISES, CATEGORIES } from '../data/exercises';
 import { SCHEMES, SCHEME_BY_ID } from '../data/schemes';
@@ -94,6 +94,7 @@ export default function TrainingScreen({ version }) {
   const schemeStrip = useMemo(() => SCHEMES.filter((s) => !hidden.includes(s.id)), [hidden]);
 
   const openDetail = useCallback((raw) => {
+    setExplain(null);
     const sc = raw.imageKey ? SCHEME_BY_ID[raw.imageKey] : null;
     if (sc && !raw.isScheme) {
       setDetail({
@@ -246,6 +247,9 @@ export default function TrainingScreen({ version }) {
       if (!book) { toast('Книга для этого упражнения не найдена. Добавьте её в «Настройки → Книги».'); return; }
       const ch = findChapterForExercise(target, book);
       if (!ch) { toast('В книге нет распознанного текста для чтения.'); return; }
+      // Закрываем Sheet и открываем читалку на месте экрана (без второго Modal на iOS).
+      setExplain(null);
+      setDetail(null);
       setReader({
         book: { id: book.id, title: book.title, author: book.author, chapters: book.chapters },
         chapterId: ch.id,
@@ -258,17 +262,32 @@ export default function TrainingScreen({ version }) {
   async function runExplain() {
     if (!detail || explainBusy) return;
     setExplainBusy(true);
+    setExplain(null);
     try {
       const res = await explainExercise({ exercise: detail });
       setExplain(res);
+      if (res?.error) toast('ИИ ответил с ошибкой — подробности в объяснении');
     } catch (e) {
-      setExplain({ text: `Не удалось получить объяснение: ${e.message}` });
+      const msg = `Не удалось получить объяснение: ${e.message}`;
+      setExplain({ text: msg, error: true });
+      toast(msg);
     } finally { setExplainBusy(false); }
   }
 
   const hiddenCount = hidden.length;
   const visibleExercises = EXERCISES.length - hidden.filter((id) => EXERCISES.some((e) => e.id === id)).length;
   const videoQuery = detail ? (detail.youtubeQuery || `${detail.title} актёрское упражнение`) : '';
+
+  if (reader) {
+    return (
+      <BookReader
+        key={`${reader.book?.id}:${reader.chapterId}`}
+        onClose={() => setReader(null)}
+        book={reader.book}
+        chapterId={reader.chapterId}
+      />
+    );
+  }
 
   return (
     <Screen>
@@ -354,7 +373,7 @@ export default function TrainingScreen({ version }) {
       {/* Detail */}
       <Sheet
         visible={!!detail}
-        onClose={() => setDetail(null)}
+        onClose={() => { setDetail(null); setExplain(null); }}
         title={detail?.title}
         footer={detail ? (
           <View>
@@ -415,16 +434,20 @@ export default function TrainingScreen({ version }) {
               <Text style={{ marginTop: 10, fontSize: 13, color: theme.text2, lineHeight: 19 }}>{detail.note}</Text>
             ) : null}
             <SourceTag source={detail.source} />
-          </View>
-        ) : null}
-      </Sheet>
 
-      {/* Explain */}
-      <Sheet visible={!!explain} onClose={() => setExplain(null)} title="Объяснение от ИИ">
-        {explain ? (
-          <View>
-            <Text style={{ fontSize: 15, color: theme.text, lineHeight: 22 }} selectable>{explain.text}</Text>
-            <SourceTag source={explain.offline ? 'Офлайн-база книг' : explain.model ? `Модель: ${explain.model}${explain.providerName ? ` · ${explain.providerName}` : ''}` : 'Нейросеть'} />
+            {explainBusy ? (
+              <View style={{ marginTop: 16, padding: 12, backgroundColor: theme.surface2, borderRadius: 12, alignItems: 'center' }}>
+                <ActivityIndicator color={theme.accent} />
+                <Text style={{ marginTop: 6, fontSize: 13, color: theme.text2 }}>Нейросеть объясняет упражнение…</Text>
+              </View>
+            ) : null}
+            {explain ? (
+              <View style={{ marginTop: 16, backgroundColor: theme.surface2, borderRadius: 12, padding: 12 }}>
+                <Text style={{ fontSize: 14, fontWeight: '700', color: theme.text, marginBottom: 8 }}>Объяснение от ИИ</Text>
+                <Text style={{ fontSize: 15, color: theme.text, lineHeight: 22 }} selectable>{explain.text}</Text>
+                <SourceTag source={explain.offline ? 'Офлайн-база книг' : explain.model ? `Модель: ${explain.model}${explain.providerName ? ` · ${explain.providerName}` : ''}` : 'Нейросеть'} />
+              </View>
+            ) : null}
           </View>
         ) : null}
       </Sheet>
@@ -494,15 +517,6 @@ export default function TrainingScreen({ version }) {
         <Field label="Описание" value={form.description} onChangeText={(v) => setForm({ ...form, description: v })} multiline placeholder="Что делать и зачем" />
       </Sheet>
 
-      {reader ? (
-        <BookReader
-          key={`${reader.book?.id}:${reader.chapterId}`}
-          visible
-          onClose={() => setReader(null)}
-          book={reader.book}
-          chapterId={reader.chapterId}
-        />
-      ) : null}
     </Screen>
   );
 }

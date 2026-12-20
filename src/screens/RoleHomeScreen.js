@@ -122,6 +122,7 @@ export default function RoleHomeScreen({ roleId, onBack, onOpenSub, onChanged, v
       </View>
 
       <Group>
+        <Row icon="✦" iconColor="#d99400" title="Чат с Наставником" subtitle="Отдельный чат по роли — не меняет материалы роли" onPress={() => onOpenSub('mentor')} />
         <Row icon="Б" iconColor="#0a84ff" title="Биография роли" subtitle="Кто она и чего хочет" onPress={() => onOpenSub('bio')} />
         <Row icon="Р" iconColor="#5e5ce6" title="Разбор роли" subtitle="Сверхзадача и сквозное действие" onPress={() => onOpenSub('core')} />
         <Row icon="С" iconColor="#34c759" title="Сцены и пьеса" subtitle="Текст, куски, этюды" onPress={() => onOpenSub('scenes')} />
