@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from 'react';
-import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useTheme } from '../theme';
 import { listRoles, addNote } from '../db';
-import { analyzeStamps } from '../ai';
-import { Screen, LargeTitle, Pill, Group, Button, useToast, SectionHeader } from '../components/ui';
+import { analyzeStamps, analyzePractice } from '../ai';
+import { Screen, LargeTitle, Pill, Group, Button, useToast, SectionHeader, SourceTag } from '../components/ui';
 
 const SAMPLE = 'Она почувствовала, как ком в горле подступил, а слёзы навернулись на глаза. В глазах читалось страдание, душа разрывалась, и он очень сильно переживал.';
 
@@ -14,17 +14,40 @@ export default function PracticeScreen({ version }) {
   const [roleId, setRoleId] = useState('');
   const [text, setText] = useState('');
   const [result, setResult] = useState(null);
+  const [aiResult, setAiResult] = useState(null);
+  const [aiBusy, setAiBusy] = useState(false);
 
-  useEffect(() => { listRoles().then(setRoles); }, [version]);
+  useEffect(() => { listRoles().then(setRoles).catch(() => {}); }, [version]);
+
+  const role = useMemo(() => roles.find((r) => r.id === roleId) || null, [roles, roleId]);
+
+  function resetResult() { setResult(null); setAiResult(null); }
 
   function check() {
     if (!text.trim()) { toast('Вставьте текст сцены или опишите действие'); return; }
     setResult(analyzeStamps(text));
   }
 
+  async function checkAI() {
+    if (!text.trim()) { toast('Вставьте текст сцены или опишите действие'); return; }
+    if (!result) setResult(analyzeStamps(text));
+    setAiBusy(true);
+    setAiResult(null);
+    try {
+      const res = await analyzePractice({ text, role });
+      setAiResult(res);
+      if (res.offline) toast('Нейросеть не подключена — настройте её в Настройках');
+    } catch (e) {
+      toast(`Ошибка: ${e.message}`);
+    } finally { setAiBusy(false); }
+  }
+
   async function saveAsNote() {
     if (!roleId) { toast('Выберите роль, чтобы сохранить замечание'); return; }
-    await addNote(roleId, `Практика: штампов — ${result.found.length}. ${result.found.map((f) => `«${f.phrase}»`).join(', ') || 'чисто'}`);
+    const local = result || analyzeStamps(text);
+    const parts = [`Практика: штампов — ${local.found.length}. ${local.found.map((f) => `«${f.phrase}»`).join(', ') || 'чисто'}`];
+    if (aiResult?.text) parts.push(`ИИ: ${aiResult.text.slice(0, 600)}`);
+    await addNote(roleId, parts.join('\n'));
     toast('Сохранено в замечания роли');
   }
 
@@ -32,7 +55,7 @@ export default function PracticeScreen({ version }) {
 
   return (
     <Screen>
-      <LargeTitle sub="Проверка текста на речевые штампы и «игру чувства»">Практика</LargeTitle>
+      <LargeTitle sub="Проверка текста на речевые штампы и «игру чувства» — локально и с нейросетью">Практика</LargeTitle>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, paddingVertical: 8 }}>
         <Pill label="Без роли" active={!roleId} onPress={() => setRoleId('')} />
@@ -42,7 +65,7 @@ export default function PracticeScreen({ version }) {
       <Group style={{ marginHorizontal: 16, marginBottom: 12 }}>
         <TextInput
           value={text}
-          onChangeText={(v) => { setText(v); setResult(null); }}
+          onChangeText={(v) => { setText(v); resetResult(); }}
           multiline
           placeholder="Вставьте описание сцены или реплику…"
           placeholderTextColor={theme.text3}
@@ -51,13 +74,14 @@ export default function PracticeScreen({ version }) {
       </Group>
 
       <View style={{ flexDirection: 'row', paddingHorizontal: 16, marginBottom: 8 }}>
-        <Button title="Проверить" onPress={check} style={{ flex: 1, marginRight: 10 }} />
-        <Button title="Пример" kind="secondary" onPress={() => { setText(SAMPLE); setResult(null); }} style={{ flex: 1 }} />
+        <Button title="Проверить" kind="secondary" onPress={check} style={{ flex: 1, marginRight: 8 }} />
+        <Button title={aiBusy ? 'ИИ разбирает…' : 'Проверить с ИИ'} onPress={aiBusy ? undefined : checkAI} style={{ flex: 1, marginRight: 8 }} />
+        <Button title="Пример" kind="secondary" onPress={() => { setText(SAMPLE); resetResult(); }} style={{ flex: 0.7 }} />
       </View>
 
       {result ? (
         <>
-          <SectionHeader>Результат</SectionHeader>
+          <SectionHeader>Локальная проверка</SectionHeader>
           <Group style={{ marginBottom: 12 }}>
             <View style={{ padding: 16, flexDirection: 'row', alignItems: 'center' }}>
               <View style={{ width: 68, height: 68, borderRadius: 34, borderWidth: 6, borderColor: tone, alignItems: 'center', justifyContent: 'center', marginRight: 16 }}>
@@ -94,16 +118,34 @@ export default function PracticeScreen({ version }) {
               </View>
             ))}
           </Group>
-
-          <Pressable onPress={saveAsNote} style={{ marginHorizontal: 16, marginBottom: 12 }}>
-            <Text style={{ color: theme.accent, fontSize: 15, fontWeight: '600' }}>Сохранить в замечания роли</Text>
-          </Pressable>
-
-          <Text style={{ marginHorizontal: 16, fontSize: 12, color: theme.text3, marginBottom: 10 }}>
-            Штампы определяются по локальным правилам. Оценка условна: цель — перевести чувство в действие.
-          </Text>
         </>
       ) : null}
+
+      {aiBusy ? (
+        <View style={{ paddingVertical: 20, alignItems: 'center' }}><ActivityIndicator color={theme.accent} /></View>
+      ) : null}
+
+      {aiResult ? (
+        <>
+          <SectionHeader>Разбор нейросети</SectionHeader>
+          <Group style={{ marginBottom: 12 }}>
+            <View style={{ padding: 14 }}>
+              <Text style={{ fontSize: 15, color: theme.text, lineHeight: 22 }} selectable>{aiResult.text}</Text>
+              <SourceTag source={aiResult.offline ? 'Офлайн-режим' : `Модель: ${aiResult.model}${aiResult.providerName ? ` · ${aiResult.providerName}` : ''}`} />
+            </View>
+          </Group>
+        </>
+      ) : null}
+
+      {result || aiResult ? (
+        <Pressable onPress={saveAsNote} style={{ marginHorizontal: 16, marginBottom: 12 }}>
+          <Text style={{ color: theme.accent, fontSize: 15, fontWeight: '600' }}>Сохранить в замечания роли</Text>
+        </Pressable>
+      ) : null}
+
+      <Text style={{ marginHorizontal: 16, fontSize: 12, color: theme.text3, marginBottom: 10 }}>
+        Локальная проверка работает всегда. Кнопка «Проверить с ИИ» обращается к подключённой нейросети и книгам приложения (включая загруженные).
+      </Text>
     </Screen>
   );
 }

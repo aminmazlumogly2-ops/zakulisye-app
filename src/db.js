@@ -1,14 +1,22 @@
 import * as SQLite from 'expo-sqlite';
+import { BOOKS } from './data/books';
 
 let dbPromise = null;
 export const uid = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+
+async function ensureColumn(db, table, column, decl) {
+  const cols = await db.getAllAsync(`PRAGMA table_info(${table})`);
+  if (!cols.some((c) => c.name === column)) {
+    await db.execAsync(`ALTER TABLE ${table} ADD COLUMN ${column} ${decl}`);
+  }
+}
 
 async function migrate(db) {
   await db.execAsync(`
     PRAGMA journal_mode = WAL;
     CREATE TABLE IF NOT EXISTS roles (
       id TEXT PRIMARY KEY NOT NULL, title TEXT NOT NULL, play TEXT DEFAULT '',
-      status TEXT DEFAULT 'В работе', bio TEXT DEFAULT '', core TEXT DEFAULT '',
+      status TEXT DEFAULT 'Репетиции', bio TEXT DEFAULT '', core TEXT DEFAULT '',
       created_at INTEGER NOT NULL
     );
     CREATE TABLE IF NOT EXISTS plays (
@@ -35,6 +43,12 @@ async function migrate(db) {
       id TEXT PRIMARY KEY NOT NULL, role_id TEXT NOT NULL, who TEXT NOT NULL,
       text TEXT NOT NULL, created_at INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS books (
+      id TEXT PRIMARY KEY NOT NULL, title TEXT NOT NULL, author TEXT DEFAULT '',
+      year TEXT DEFAULT '', tag TEXT DEFAULT 'Своя', color TEXT DEFAULT '#d99400',
+      summary TEXT DEFAULT '', key_ideas TEXT DEFAULT '[]', content TEXT DEFAULT '',
+      file TEXT DEFAULT '', builtin INTEGER DEFAULT 0, created_at INTEGER NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS settings (
       key TEXT PRIMARY KEY NOT NULL, value TEXT
     );
@@ -44,25 +58,61 @@ async function migrate(db) {
     CREATE INDEX IF NOT EXISTS idx_notes_role ON notes(role_id);
     CREATE INDEX IF NOT EXISTS idx_chats_role ON chats(role_id);
   `);
+
+  await ensureColumn(db, 'plays', 'content', "TEXT DEFAULT ''");
+  await ensureColumn(db, 'plays', 'file_uri', "TEXT DEFAULT ''");
+  await ensureColumn(db, 'plays', 'mime', "TEXT DEFAULT ''");
+  await ensureColumn(db, 'plays', 'analysis', "TEXT DEFAULT ''");
+  await ensureColumn(db, 'media', 'analysis', "TEXT DEFAULT ''");
+  await ensureColumn(db, 'media', 'mime', "TEXT DEFAULT ''");
+  await ensureColumn(db, 'media', 'name', "TEXT DEFAULT ''");
+  await ensureColumn(db, 'custom_exercises', 'image', "TEXT DEFAULT ''");
+  await ensureColumn(db, 'custom_exercises', 'youtube_query', "TEXT DEFAULT ''");
+  await ensureColumn(db, 'custom_exercises', 'steps', "TEXT DEFAULT ''");
+  await ensureColumn(db, 'custom_exercises', 'book_id', "TEXT DEFAULT ''");
+  await ensureColumn(db, 'custom_exercises', 'chapter_id', "TEXT DEFAULT ''");
+  await ensureColumn(db, 'books', 'file_uri', "TEXT DEFAULT ''");
+  await ensureColumn(db, 'books', 'mime', "TEXT DEFAULT ''");
+
+  await db.runAsync("UPDATE roles SET status='Репетиции' WHERE status IN ('В работе','Учу текст','Прослушивание')");
+}
+
+function safeParse(json, fallback) {
+  try { const v = JSON.parse(json); return v ?? fallback; } catch { return fallback; }
+}
+
+async function seedBooks(db) {
+  const row = await db.getFirstAsync('SELECT COUNT(*) AS c FROM books');
+  if (row && row.c > 0) return;
+  const now = Date.now();
+  for (let i = 0; i < BOOKS.length; i++) {
+    const b = BOOKS[i];
+    await db.runAsync(
+      'INSERT INTO books (id,title,author,year,tag,color,summary,key_ideas,content,file,builtin,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+      [b.id, b.title, b.author || '', b.year || '', b.tag || '', b.color || '#d99400', b.summary || '',
+        JSON.stringify(b.keyIdeas || []), '', b.file || '', 1, now + i],
+    );
+  }
 }
 
 async function seed(db) {
+  await seedBooks(db);
   const row = await db.getFirstAsync('SELECT COUNT(*) AS c FROM roles');
   if (row && row.c > 0) return;
   const now = Date.now();
   const roles = [
     {
-      id: 'role-nina', title: 'Нина Заречная', play: 'Чайка · А.П. Чехов', status: 'В работе',
+      id: 'role-nina', title: 'Нина Заречная', play: 'Чайка · А.П. Чехов', status: 'Репетиции',
       bio: 'Молодая девушка, мечтающая о сцене. Живёт в имении, влюблена в Треплева, затем увлекается Тригориным. К финалу — уставшая, но не сломленная актриса.',
       core: 'Сквозное действие: вырваться из провинции к настоящему искусству. Сверхзадача: «Я — чайка… нет, я актриса». Куски: мечта — любовь — разочарование — возвращение.',
     },
     {
-      id: 'role-katerina', title: 'Катерина', play: 'Гроза · А.Н. Островский', status: 'Прослушивание',
+      id: 'role-katerina', title: 'Катерина', play: 'Гроза · А.Н. Островский', status: 'Репетиции',
       bio: 'Молодая жена Тихона, выросшая в любви и воле. В доме Кабановой задыхается. Любовь к Борису — протест и гибель.',
       core: 'Сквозное действие: искать волю. Сверхзадача: «Не могу жить в неволе». Куски: тоска — тайная любовь — признание — покаяние.',
     },
     {
-      id: 'role-juliet', title: 'Джульетта', play: 'Ромео и Джульетта · У. Шекспир', status: 'Учу текст',
+      id: 'role-juliet', title: 'Джульетта', play: 'Ромео и Джульетта · У. Шекспир', status: 'Спектакль',
       bio: 'Дочь Капулетти, впервые познающая любовь. От послушной девочки — к женщине, готовой на всё ради любви.',
       core: 'Сквозное действие: соединиться с Ромео. Сверхзадача: «Любовь сильнее имени». Куски: встреча — тайный брак — разлука — решение.',
     },
@@ -106,7 +156,7 @@ export const listRoles = () => all('SELECT * FROM roles ORDER BY created_at DESC
 export const getRole = (id) => one('SELECT * FROM roles WHERE id=?', [id]);
 export const addRole = (r) =>
   run('INSERT INTO roles (id,title,play,status,bio,core,created_at) VALUES (?,?,?,?,?,?,?)',
-    [uid(), r.title, r.play || '', r.status || 'В работе', r.bio || '', r.core || '', Date.now()]);
+    [uid(), r.title, r.play || '', r.status || 'Репетиции', r.bio || '', r.core || '', Date.now()]);
 export const updateRole = (id, fields) =>
   run('UPDATE roles SET title=?, play=?, status=?, bio=?, core=? WHERE id=?',
     [fields.title, fields.play, fields.status, fields.bio, fields.core, id]);
@@ -119,9 +169,16 @@ export const deleteRole = async (id) => {
 
 export const listPlays = (roleId) => all('SELECT * FROM plays WHERE role_id=? ORDER BY created_at ASC', [roleId]);
 export const addPlay = (roleId, p) =>
-  run('INSERT INTO plays (id,role_id,title,author,note,created_at) VALUES (?,?,?,?,?,?)',
-    [uid(), roleId, p.title, p.author || '', p.note || '', Date.now()]);
-export const deletePlay = (id) => run('DELETE FROM plays WHERE id=?', [id]);
+  run('INSERT INTO plays (id,role_id,title,author,note,content,file_uri,mime,created_at) VALUES (?,?,?,?,?,?,?,?,?)',
+    [uid(), roleId, p.title, p.author || '', p.note || '', p.content || '', p.file_uri || '', p.mime || '', Date.now()]);
+export const deletePlay = async (id) => {
+  await run('DELETE FROM plays WHERE id=?', [id]);
+  await run('DELETE FROM scenes WHERE play_id=?', [id]);
+};
+export const updatePlay = (id, fields) =>
+  run('UPDATE plays SET title=?, author=?, note=?, analysis=? WHERE id=?',
+    [fields.title || '', fields.author || '', fields.note || '', fields.analysis || '', id]);
+export const updatePlayAnalysis = (id, analysis) => run('UPDATE plays SET analysis=? WHERE id=?', [analysis || '', id]);
 
 export const listScenes = (roleId) => all('SELECT * FROM scenes WHERE role_id=? ORDER BY created_at ASC', [roleId]);
 export const addScene = (roleId, s) =>
@@ -130,9 +187,13 @@ export const addScene = (roleId, s) =>
 export const deleteScene = (id) => run('DELETE FROM scenes WHERE id=?', [id]);
 
 export const listMedia = (roleId) => all('SELECT * FROM media WHERE role_id=? ORDER BY created_at DESC', [roleId]);
-export const addMedia = (roleId, m) =>
-  run('INSERT INTO media (id,role_id,kind,uri,label,created_at) VALUES (?,?,?,?,?,?)',
-    [uid(), roleId, m.kind, m.uri, m.label || '', Date.now()]);
+export async function addMedia(roleId, m) {
+  const id = uid();
+  await run('INSERT INTO media (id,role_id,kind,uri,label,mime,name,created_at) VALUES (?,?,?,?,?,?,?,?)',
+    [id, roleId, m.kind, m.uri, m.label || '', m.mime || '', m.name || '', Date.now()]);
+  return id;
+}
+export const updateMediaAnalysis = (id, analysis) => run('UPDATE media SET analysis=? WHERE id=?', [analysis || '', id]);
 export const deleteMedia = (id) => run('DELETE FROM media WHERE id=?', [id]);
 
 export const listNotes = (roleId) => all('SELECT * FROM notes WHERE role_id=? ORDER BY created_at DESC', [roleId]);
@@ -142,12 +203,43 @@ export const deleteNote = (id) => run('DELETE FROM notes WHERE id=?', [id]);
 
 export const listCustomExercises = () => all('SELECT * FROM custom_exercises ORDER BY created_at DESC');
 export const addCustomExercise = (e) =>
-  run('INSERT INTO custom_exercises (id,title,category,description,source,created_at) VALUES (?,?,?,?,?,?)',
-    [uid(), e.title, e.category || 'Соло-тренинг', e.description || '', e.source || 'Из интернета', Date.now()]);
+  run('INSERT INTO custom_exercises (id,title,category,description,source,image,youtube_query,steps,book_id,chapter_id,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+    [uid(), e.title, e.category || 'Соло-тренинг', e.description || '', e.source || 'Из интернета', e.image || '',
+      e.youtubeQuery || e.youtube_query || '', Array.isArray(e.steps) ? JSON.stringify(e.steps) : (e.steps || ''), e.bookId || '', e.chapterId || '', Date.now()]);
+export const deleteCustomExercise = (id) => run('DELETE FROM custom_exercises WHERE id=?', [id]);
+
+/* ---------- Книги ---------- */
+function mapBook(r) {
+  return {
+    ...r,
+    builtin: !!r.builtin,
+    keyIdeas: safeParse(r.key_ideas, []),
+    color: r.color || '#d99400',
+  };
+}
+export async function listBooks() {
+  const rows = await all('SELECT * FROM books ORDER BY builtin DESC, created_at ASC');
+  return rows.map(mapBook);
+}
+export async function getBook(id) {
+  const r = await one('SELECT * FROM books WHERE id=?', [id]);
+  return r ? mapBook(r) : null;
+}
+export async function addBook(b) {
+  const id = uid();
+  await run(
+    'INSERT INTO books (id,title,author,year,tag,color,summary,key_ideas,content,file,file_uri,mime,builtin,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+    [id, b.title, b.author || '', b.year || '', b.tag || 'Своя', b.color || '#d99400',
+      b.summary || '', JSON.stringify(b.keyIdeas || []), b.content || '', b.file || '', b.file_uri || '', b.mime || '', 0, Date.now()],
+  );
+  return id;
+}
+export const deleteBook = (id) => run('DELETE FROM books WHERE id=?', [id]);
 
 export const listChat = (roleId) => all('SELECT * FROM chats WHERE role_id=? ORDER BY created_at ASC', [roleId]);
 export const addChat = (roleId, who, text) =>
   run('INSERT INTO chats (id,role_id,who,text,created_at) VALUES (?,?,?,?,?)', [uid(), roleId, who, text, Date.now()]);
+export const deleteChat = (id) => run('DELETE FROM chats WHERE id=?', [id]);
 export const clearChat = (roleId) => run('DELETE FROM chats WHERE role_id=?', [roleId]);
 
 export const getSetting = async (key) => {
@@ -157,19 +249,22 @@ export const getSetting = async (key) => {
 export const setSetting = (key, value) =>
   run('INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', [key, value]);
 
+const TABLES = ['roles', 'plays', 'scenes', 'media', 'notes', 'custom_exercises', 'chats', 'books', 'settings'];
+
 export async function exportAll() {
   const data = {};
-  for (const t of ['roles', 'plays', 'scenes', 'media', 'notes', 'custom_exercises', 'chats', 'settings']) {
+  for (const t of TABLES) {
     data[t] = await all(`SELECT * FROM ${t}`);
   }
-  return { app: 'zakulisye', version: 1, exportedAt: new Date().toISOString(), data };
+  return { app: 'zakulisye', version: 2, exportedAt: new Date().toISOString(), data };
 }
 
 export async function importAll(payload) {
   if (!payload || payload.app !== 'zakulisye' || !payload.data) throw new Error('Неверный формат файла');
   const db = await getDb();
   await db.withTransactionAsync(async () => {
-    for (const t of ['roles', 'plays', 'scenes', 'media', 'notes', 'custom_exercises', 'chats', 'settings']) {
+    for (const t of TABLES) {
+      if (!payload.data[t]) continue;
       await db.runAsync(`DELETE FROM ${t}`);
       for (const row of payload.data[t] || []) {
         const keys = Object.keys(row);
@@ -178,4 +273,5 @@ export async function importAll(payload) {
       }
     }
   });
+  await seedBooks(db);
 }

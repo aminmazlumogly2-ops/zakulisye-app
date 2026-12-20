@@ -1,11 +1,11 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Alert, Pressable, Text, View } from 'react-native';
 import { useTheme } from '../theme';
-import { listRoles, addRole } from '../db';
+import { listRoles, addRole, deleteRole } from '../db';
 import { Screen, LargeTitle, SearchBar, Pill, Group, Row, Sheet, Field, Button, useToast, Loader, EmptyState } from '../components/ui';
 
-const FILTERS = ['Все', 'В работе', 'Прослушивание', 'Учу текст'];
-const STATUS_COLORS = { 'В работе': '#d99400', 'Прослушивание': '#0a84ff', 'Учу текст': '#34c759' };
+const FILTERS = ['Все', 'Репетиции', 'Спектакль', 'Архив'];
+const STATUS_COLORS = { 'Репетиции': '#d99400', 'Спектакль': '#34c759', 'Архив': '#8e8e93' };
 
 export default function RolesScreen({ onOpenRole, onChanged, version }) {
   const { theme } = useTheme();
@@ -14,7 +14,7 @@ export default function RolesScreen({ onOpenRole, onChanged, version }) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('Все');
   const [sheet, setSheet] = useState(false);
-  const [form, setForm] = useState({ title: '', play: '', status: 'В работе', bio: '' });
+  const [form, setForm] = useState({ title: '', play: '', status: 'Репетиции', bio: '' });
 
   useEffect(() => {
     let alive = true;
@@ -35,15 +35,30 @@ export default function RolesScreen({ onOpenRole, onChanged, version }) {
     if (!form.title.trim()) { toast('Введите название роли'); return; }
     await addRole(form);
     setSheet(false);
-    setForm({ title: '', play: '', status: 'В работе', bio: '' });
+    setForm({ title: '', play: '', status: 'Репетиции', bio: '' });
     toast('Роль добавлена');
     onChanged();
   }
 
+  const confirmDelete = useCallback((r) => {
+    Alert.alert('Удалить роль?', `«${r.title}» и все её данные (пьесы, сцены, медиа, заметки, чат) будут удалены.`, [
+      { text: 'Отмена', style: 'cancel' },
+      {
+        text: 'Удалить',
+        style: 'destructive',
+        onPress: async () => {
+          await deleteRole(r.id);
+          toast('Роль удалена');
+          onChanged();
+        },
+      },
+    ]);
+  }, [onChanged, toast]);
+
   return (
     <Screen>
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', paddingRight: 16 }}>
-        <View style={{ flex: 1 }}><LargeTitle sub={`${(roles || []).length} ролей в работе`}>Роли</LargeTitle></View>
+        <View style={{ flex: 1 }}><LargeTitle sub={`${(roles || []).length} ролей`}>Роли</LargeTitle></View>
         <Pressable onPress={() => setSheet(true)} style={{ marginTop: 14, width: 34, height: 34, borderRadius: 17, backgroundColor: theme.accentSoft, alignItems: 'center', justifyContent: 'center' }}>
           <View style={{ width: 16, height: 2.4, borderRadius: 2, backgroundColor: theme.accent }} />
           <View style={{ position: 'absolute', width: 2.4, height: 16, borderRadius: 2, backgroundColor: theme.accent }} />
@@ -51,7 +66,7 @@ export default function RolesScreen({ onOpenRole, onChanged, version }) {
       </View>
 
       <SearchBar value={query} onChangeText={setQuery} placeholder="Поиск роли или пьесы" />
-      <View style={{ flexDirection: 'row', paddingHorizontal: 16, paddingVertical: 6 }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 16, paddingVertical: 6 }}>
         {FILTERS.map((f) => <Pill key={f} label={f} active={filter === f} onPress={() => setFilter(f)} />)}
       </View>
 
@@ -69,6 +84,11 @@ export default function RolesScreen({ onOpenRole, onChanged, version }) {
               value={r.status}
               last={i === filtered.length - 1}
               onPress={() => onOpenRole(r.id)}
+              right={(
+                <Pressable onPress={() => confirmDelete(r)} hitSlop={12} style={{ paddingHorizontal: 8, paddingVertical: 4 }}>
+                  <Text style={{ color: theme.text3, fontSize: 20 }}>×</Text>
+                </Pressable>
+              )}
             />
           ))}
         </Group>

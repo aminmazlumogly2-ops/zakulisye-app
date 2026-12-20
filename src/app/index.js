@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import React, { useCallback, useState } from 'react';
+import { KeyboardAvoidingView, Platform, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useTheme } from '../theme';
@@ -44,7 +44,10 @@ export default function HomeRoute() {
   const [roleId, setRoleId] = useState(null);
   const [sub, setSub] = useState(null);
   const [version, setVersion] = useState(0);
-  const bump = () => setVersion((v) => v + 1);
+  const bump = useCallback(() => setVersion((v) => v + 1), []);
+  const openRole = useCallback((id) => { setRoleId(id); setSub(null); }, []);
+  const openSettings = useCallback(() => { setTab('settings'); setRoleId(null); setSub(null); }, []);
+  const changeTab = useCallback((t) => { setTab(t); setRoleId(null); setSub(null); }, []);
 
   let content;
   if (roleId) {
@@ -57,11 +60,11 @@ export default function HomeRoute() {
     else if (sub === 'media') content = <MediaScreen {...common} />;
     else if (sub === 'notes') content = <NotesScreen {...common} />;
   } else if (tab === 'roles') {
-    content = <RolesScreen version={version} onChanged={bump} onOpenRole={(id) => { setRoleId(id); setSub(null); }} />;
+    content = <RolesScreen version={version} onChanged={bump} onOpenRole={openRole} />;
   } else if (tab === 'training') {
     content = <TrainingScreen version={version} />;
   } else if (tab === 'mentor') {
-    content = <MentorScreen version={version} onOpenSettings={() => { setTab('settings'); setRoleId(null); setSub(null); }} />;
+    content = <MentorScreen version={version} onOpenSettings={openSettings} />;
   } else if (tab === 'practice') {
     content = <PracticeScreen version={version} />;
   } else {
@@ -71,8 +74,10 @@ export default function HomeRoute() {
   return (
     <View style={{ flex: 1, backgroundColor: theme.bg, paddingTop: insets.top }}>
       <StatusBar style={resolved === 'dark' ? 'light' : 'dark'} />
-      <View style={{ flex: 1 }}>{content}</View>
-      <TabBar tab={roleId ? 'roles' : tab} onPress={(t) => { setTab(t); setRoleId(null); setSub(null); }} />
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <View style={{ flex: 1 }}>{content}</View>
+        <TabBar tab={roleId ? 'roles' : tab} onPress={changeTab} />
+      </KeyboardAvoidingView>
     </View>
   );
 }
