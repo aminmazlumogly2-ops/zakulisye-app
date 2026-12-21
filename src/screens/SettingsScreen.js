@@ -379,7 +379,7 @@ export default function SettingsScreen({ mode, setMode, onChanged, version }) {
       </Group>
 
       <Text style={{ marginHorizontal: 20, fontSize: 12, color: theme.text3, lineHeight: 17, marginBottom: 10 }}>
-        Хранение локальное: SQLite-база zakulisye.db, папки books, plays и media лежат в Documents приложения. Своих книг: {customBooks}, своих упражнений: {customCount}. Версия 2.1.
+        Хранение локальное: SQLite-база zakulisye.db, папки books, plays и media лежат в Documents приложения. Своих книг: {customBooks}, своих упражнений: {customCount}. Версия 2.2.
       </Text>
 
       {/* Книга: карточка */}

@@ -47,8 +47,8 @@ export default function PracticeScreen({ version }) {
     const local = result || analyzeStamps(text);
     const parts = [`Практика: штампов — ${local.found.length}. ${local.found.map((f) => `«${f.phrase}»`).join(', ') || 'чисто'}`];
     if (aiResult?.text) parts.push(`ИИ: ${aiResult.text.slice(0, 600)}`);
-    await addNote(roleId, parts.join('\n'));
-    toast('Сохранено в замечания роли');
+    await addNote(roleId, parts.join('\n'), 'mine');
+    toast('Сохранено в «Мои замечания» роли');
   }
 
   const tone = result ? (result.score >= 75 ? theme.green : result.score >= 45 ? theme.accent : theme.danger) : theme.text;

@@ -9,7 +9,7 @@ import {
 import {
   matchExercises, proposeExercise, explainExercise, buildTraining, youtubeSearch,
 } from '../ai';
-import { loadLibrary, findBookForExercise, findChapterForExercise } from '../library';
+import { loadLibrary, findBookForExercise, findChapterForExercise, keywords, scoreText } from '../library';
 import {
   Screen, LargeTitle, SearchBar, Pill, Sheet, Field, Button, useToast, SourceTag, SectionHeader,
 } from '../components/ui';
@@ -46,6 +46,7 @@ export default function TrainingScreen({ version }) {
   const [reader, setReader] = useState(null);
   const [explain, setExplain] = useState(null);
   const [explainBusy, setExplainBusy] = useState(false);
+  const [chapterMsg, setChapterMsg] = useState(null);
 
   useEffect(() => {
     listCustomExercises().then(setCustom).catch(() => {});
@@ -95,6 +96,7 @@ export default function TrainingScreen({ version }) {
 
   const openDetail = useCallback((raw) => {
     setExplain(null);
+    setChapterMsg(null);
     const sc = raw.imageKey ? SCHEME_BY_ID[raw.imageKey] : null;
     if (sc && !raw.isScheme) {
       setDetail({
@@ -242,12 +244,28 @@ export default function TrainingScreen({ version }) {
   async function openChapter(item) {
     try {
       const books = await loadLibrary();
-      const target = item.isScheme ? item : item;
-      const book = findBookForExercise(target, books);
-      if (!book) { toast('Книга для этого упражнения не найдена. Добавьте её в «Настройки → Книги».'); return; }
-      const ch = findChapterForExercise(target, book);
-      if (!ch) { toast('В книге нет распознанного текста для чтения.'); return; }
-      // Закрываем Sheet и открываем читалку на месте экрана (без второго Modal на iOS).
+      let book = findBookForExercise(item, books);
+      let ch = book ? findChapterForExercise(item, book) : null;
+      if (!ch) {
+        // Упражнение без привязки к книге: ищем ближайшую главу по смыслу среди всех книг с текстом.
+        const tokens = keywords(`${item.title || ''} ${item.subtitle || ''} ${item.summary || ''} ${item.category || ''} ${(item.steps || []).join(' ')}`);
+        let best = null;
+        let bestBook = null;
+        let bestScore = 0;
+        for (const b of books) {
+          for (const c of b.chapters || []) {
+            if (!(c.text || '').trim()) continue;
+            const s = scoreText(`${c.title} ${c.title} ${c.text.slice(0, 4000)}`, tokens);
+            if (s > bestScore) { bestScore = s; best = c; bestBook = b; }
+          }
+        }
+        if (best && bestScore >= 2) { book = bestBook; ch = best; }
+      }
+      if (!book || !ch) {
+        setChapterMsg('Для этого упражнения не указана книга-источник с текстом. Добавьте книгу в «Настройки → Книги» или выберите упражнение из книги.');
+        return;
+      }
+      setChapterMsg(null);
       setExplain(null);
       setDetail(null);
       setReader({
@@ -255,7 +273,7 @@ export default function TrainingScreen({ version }) {
         chapterId: ch.id,
       });
     } catch (e) {
-      toast(`Не удалось открыть книгу: ${e.message}`);
+      setChapterMsg(`Не удалось открыть книгу: ${e.message}`);
     }
   }
 
@@ -373,7 +391,7 @@ export default function TrainingScreen({ version }) {
       {/* Detail */}
       <Sheet
         visible={!!detail}
-        onClose={() => { setDetail(null); setExplain(null); }}
+        onClose={() => { setDetail(null); setExplain(null); setChapterMsg(null); }}
         title={detail?.title}
         footer={detail ? (
           <View>
@@ -434,6 +452,12 @@ export default function TrainingScreen({ version }) {
               <Text style={{ marginTop: 10, fontSize: 13, color: theme.text2, lineHeight: 19 }}>{detail.note}</Text>
             ) : null}
             <SourceTag source={detail.source} />
+
+            {chapterMsg ? (
+              <View style={{ marginTop: 14, backgroundColor: theme.accentSoft, borderRadius: 12, padding: 12 }}>
+                <Text style={{ fontSize: 14, color: theme.accent, lineHeight: 21 }}>{chapterMsg}</Text>
+              </View>
+            ) : null}
 
             {explainBusy ? (
               <View style={{ marginTop: 16, padding: 12, backgroundColor: theme.surface2, borderRadius: 12, alignItems: 'center' }}>

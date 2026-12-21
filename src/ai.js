@@ -2,7 +2,7 @@ import * as SecureStore from 'expo-secure-store';
 import { EXERCISES } from './data/exercises';
 import { SCHEMES } from './data/schemes';
 import { BOOKS } from './data/books';
-import { listPlays, listNotes, listMedia } from './db';
+import { listPlays, listNotes, listMedia, noteKindLabel } from './db';
 import { relevantBookContext, offlineSearch, keywords, scoreText } from './library';
 import { toBase64, fileExists } from './files';
 
@@ -610,7 +610,7 @@ async function roleBundle(role, queryText, extra = {}) {
     lines.push(`ДОБАВЛЕННЫЕ ПЬЕСЫ (${plays.length}):\n${blocks.join('\n\n')}`);
   }
   if (notes.length) {
-    lines.push(`ЗАМЕЧАНИЯ АКТЁРА:\n${notes.slice(0, 8).map((n) => `• ${String(n.text).slice(0, 300)}`).join('\n')}`);
+    lines.push(`ЗАМЕЧАНИЯ И НАХОДКИ (${notes.length}):\n${notes.slice(0, 24).map((n) => `• [${noteKindLabel(n.kind)}] ${String(n.text).slice(0, 500)}`).join('\n')}`);
   }
   if (media.length) {
     const blocks = [];

@@ -127,7 +127,7 @@ export default function RoleHomeScreen({ roleId, onBack, onOpenSub, onChanged, v
         <Row icon="Р" iconColor="#5e5ce6" title="Разбор роли" subtitle="Сверхзадача и сквозное действие" onPress={() => onOpenSub('core')} />
         <Row icon="С" iconColor="#34c759" title="Сцены и пьеса" subtitle="Текст, куски, этюды" onPress={() => onOpenSub('scenes')} />
         <Row icon="М" iconColor="#ff375f" title="Медиа и записи" subtitle="Фото, видео, аудио с диктофона" onPress={() => onOpenSub('media')} />
-        <Row icon="З" iconColor="#d99400" title="Замечания" subtitle="Заметки на репетицию" onPress={() => onOpenSub('notes')} last />
+        <Row icon="З" iconColor="#d99400" title="Замечания" subtitle="От режиссёра · Мои · Находки в спектакле" onPress={() => onOpenSub('notes')} last />
       </Group>
 
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingRight: 20 }}>

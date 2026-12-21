@@ -66,6 +66,7 @@ async function migrate(db) {
   await ensureColumn(db, 'media', 'analysis', "TEXT DEFAULT ''");
   await ensureColumn(db, 'media', 'mime', "TEXT DEFAULT ''");
   await ensureColumn(db, 'media', 'name', "TEXT DEFAULT ''");
+  await ensureColumn(db, 'notes', 'kind', "TEXT DEFAULT 'director'");
   await ensureColumn(db, 'custom_exercises', 'image', "TEXT DEFAULT ''");
   await ensureColumn(db, 'custom_exercises', 'youtube_query', "TEXT DEFAULT ''");
   await ensureColumn(db, 'custom_exercises', 'steps', "TEXT DEFAULT ''");
@@ -132,8 +133,8 @@ async function seed(db) {
     [uid(), 'role-nina', '', 'Финал, монолог «Я — чайка»', 'Люди, львы, орлы и куропатки…', now],
   );
   await db.runAsync(
-    'INSERT INTO notes (id,role_id,text,created_at) VALUES (?,?,?,?)',
-    [uid(), 'role-nina', 'Попробовать финал тише: не играть трагедию, а вспоминать.', now],
+    'INSERT INTO notes (id,role_id,text,kind,created_at) VALUES (?,?,?,?,?)',
+    [uid(), 'role-nina', 'Попробовать финал тише: не играть трагедию, а вспоминать.', 'director', now],
   );
 }
 
@@ -196,9 +197,19 @@ export async function addMedia(roleId, m) {
 export const updateMediaAnalysis = (id, analysis) => run('UPDATE media SET analysis=? WHERE id=?', [analysis || '', id]);
 export const deleteMedia = (id) => run('DELETE FROM media WHERE id=?', [id]);
 
+export const NOTE_KINDS = [
+  { id: 'director', label: 'От режиссёра', short: 'Режиссёр' },
+  { id: 'mine', label: 'Мои замечания', short: 'Мои' },
+  { id: 'findings', label: 'Находки в спектакле', short: 'Находки' },
+];
+export const noteKindLabel = (k) => (NOTE_KINDS.find((x) => x.id === k) || NOTE_KINDS[0]).label;
 export const listNotes = (roleId) => all('SELECT * FROM notes WHERE role_id=? ORDER BY created_at DESC', [roleId]);
-export const addNote = (roleId, text) =>
-  run('INSERT INTO notes (id,role_id,text,created_at) VALUES (?,?,?,?)', [uid(), roleId, text, Date.now()]);
+export async function addNote(roleId, text, kind = 'director') {
+  const id = uid();
+  const k = NOTE_KINDS.some((x) => x.id === kind) ? kind : 'director';
+  await run('INSERT INTO notes (id,role_id,text,kind,created_at) VALUES (?,?,?,?,?)', [id, roleId, text, k, Date.now()]);
+  return id;
+}
 export const deleteNote = (id) => run('DELETE FROM notes WHERE id=?', [id]);
 
 export const listCustomExercises = () => all('SELECT * FROM custom_exercises ORDER BY created_at DESC');

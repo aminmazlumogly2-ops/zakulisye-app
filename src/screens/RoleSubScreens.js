@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Pressable, Text, TextInput, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Alert, Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import * as Sharing from 'expo-sharing';
 import { File } from 'expo-file-system';
@@ -7,6 +7,7 @@ import { useTheme } from '../theme';
 import {
   getRole, listPlays, addPlay, deletePlay, updatePlayAnalysis, listScenes, addScene, deleteScene,
   listMedia, addMedia, deleteMedia, updateMediaAnalysis, listNotes, addNote, deleteNote, updateRole,
+  NOTE_KINDS, noteKindLabel,
 } from '../db';
 import { analyzeMedia, analyzePlay } from '../ai';
 import { pickFiles, persistAsset, importTextFile, kindOf, guessMime } from '../files';
@@ -493,36 +494,134 @@ export function MediaScreen({ roleId, onBack, onChanged, version }) {
 }
 
 /* ---------------- Замечания ---------------- */
+const NOTE_TABS = [{ id: 'all', label: 'Все' }, ...NOTE_KINDS.map((k) => ({ id: k.id, label: k.short }))];
+
 export function NotesScreen({ roleId, onBack, onChanged, version }) {
+  const { theme } = useTheme();
   const toast = useToast();
   const [notes, setNotes] = useState([]);
-  const [sheet, setSheet] = useState(false);
+  const [filter, setFilter] = useState('all');
+  const [sheet, setSheet] = useState(null); // null | 'new' | замечание (режим чтения)
   const [text, setText] = useState('');
+  const [kind, setKind] = useState('director');
 
-  const reload = useCallback(() => { listNotes(roleId).then(setNotes); }, [roleId]);
+  const reload = useCallback(() => listNotes(roleId)
+    .then((list) => { const items = list || []; setNotes(items); return items; })
+    .catch(() => []), [roleId]);
   useEffect(() => { reload(); }, [reload, version]);
+
+  const kindOf = useCallback((n) => (NOTE_KINDS.some((k) => k.id === n?.kind) ? n.kind : 'director'), []);
+  const counts = useMemo(() => {
+    const c = { all: notes.length };
+    for (const k of NOTE_KINDS) c[k.id] = notes.filter((n) => kindOf(n) === k.id).length;
+    return c;
+  }, [notes, kindOf]);
+  const visible = filter === 'all' ? notes : notes.filter((n) => kindOf(n) === filter);
+
+  function openNew() {
+    setKind(filter === 'all' ? 'director' : filter);
+    setText('');
+    setSheet('new');
+  }
 
   async function add() {
     if (!text.trim()) { toast('Введите замечание'); return; }
-    await addNote(roleId, text.trim());
-    setText(''); setSheet(false); toast('Замечание добавлено'); reload(); onChanged();
+    const value = text.trim();
+    const id = await addNote(roleId, value, kind);
+    setText('');
+    const list = await reload();
+    const created = list.find((n) => n.id === id) || { id, text: value, kind, created_at: Date.now() };
+    setFilter('all');
+    // Сразу показываем созданное замечание целиком в том же окне.
+    setSheet(created);
+    onChanged();
   }
+
+  function askDelete(n) {
+    Alert.alert('Удалить замечание?', n.text, [
+      { text: 'Отмена', style: 'cancel' },
+      { text: 'Удалить', style: 'destructive', onPress: async () => {
+        await deleteNote(n.id);
+        if (sheet && sheet !== 'new' && sheet.id === n.id) setSheet(null);
+        await reload(); onChanged();
+      } },
+    ]);
+  }
+
+  const reading = sheet && sheet !== 'new' ? sheet : null;
 
   return (
     <Screen>
       <SubHeader title="Замечания" onBack={onBack} />
-      <View style={{ paddingHorizontal: 16, marginBottom: 8 }}>
-        <Button title="+ Замечание" onPress={() => setSheet(true)} />
+
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 16, marginBottom: 6 }}>
+        {NOTE_TABS.map((t) => {
+          const active = filter === t.id;
+          return (
+            <Pressable key={t.id} onPress={() => setFilter(t.id)} style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 100, marginRight: 8, marginBottom: 6, backgroundColor: active ? theme.accent : theme.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: active ? theme.accent : theme.border }}>
+              <Text style={{ fontSize: 14, fontWeight: '600', color: active ? '#fff' : theme.text }}>{t.label}{counts[t.id] ? ` · ${counts[t.id]}` : ''}</Text>
+            </Pressable>
+          );
+        })}
       </View>
+
+      <View style={{ paddingHorizontal: 16, marginBottom: 8 }}>
+        <Button title="+ Замечание" onPress={openNew} />
+      </View>
+
       <Group>
-        {notes.length === 0 ? <Row title="Замечаний пока нет" subtitle="Записывайте правки с репетиций" chevron={false} last /> : notes.map((n, i) => (
-          <Row key={n.id} title={n.text} subtitle={new Date(n.created_at).toLocaleString('ru-RU')} chevron={false} last={i === notes.length - 1}
-            right={<Pressable onPress={() => Alert.alert('Удалить?', n.text, [{ text: 'Отмена', style: 'cancel' }, { text: 'Удалить', style: 'destructive', onPress: async () => { await deleteNote(n.id); reload(); onChanged(); } }])} hitSlop={10} style={{ paddingHorizontal: 6 }}><Text style={{ color: '#8e8e93', fontSize: 19 }}>×</Text></Pressable>} />
+        {visible.length === 0 ? (
+          <Row title={filter === 'all' ? 'Замечаний пока нет' : 'В этом разделе пока пусто'} subtitle="Записывайте правки режиссёра, свои мысли и находки в спектакле" chevron={false} last />
+        ) : visible.map((n, i) => (
+          <Row
+            key={n.id}
+            title={n.text}
+            subtitle={`${noteKindLabel(kindOf(n))} · ${new Date(n.created_at).toLocaleString('ru-RU')}`}
+            onPress={() => setSheet(n)}
+            last={i === visible.length - 1}
+            right={<Pressable onPress={() => askDelete(n)} hitSlop={10} style={{ paddingHorizontal: 6, paddingVertical: 4 }}><Text style={{ color: '#8e8e93', fontSize: 19 }}>×</Text></Pressable>}
+          />
         ))}
       </Group>
 
-      <Sheet visible={sheet} onClose={() => setSheet(false)} title="Новое замечание" footer={<Button title="Добавить" onPress={add} />}>
-        <Field label="Текст" value={text} onChangeText={setText} multiline placeholder="Что поправить на репетиции" />
+      <Sheet
+        visible={!!sheet}
+        onClose={() => setSheet(null)}
+        title={reading ? noteKindLabel(kindOf(reading)) : 'Новое замечание'}
+        footer={reading ? (
+          <View style={{ flexDirection: 'row' }}>
+            <Button title="Удалить" kind="secondary" onPress={() => askDelete(reading)} style={{ flex: 1, marginRight: 8 }} />
+            <Button title="Закрыть" onPress={() => setSheet(null)} style={{ flex: 1 }} />
+          </View>
+        ) : <Button title="Добавить и открыть" onPress={add} />}
+      >
+        {reading ? (
+          <View>
+            <Text style={{ fontSize: 12.5, color: theme.text3, marginBottom: 12 }}>{new Date(reading.created_at).toLocaleString('ru-RU')}</Text>
+            <Text style={{ fontSize: 17, color: theme.text, lineHeight: 26 }} selectable>{reading.text}</Text>
+          </View>
+        ) : (
+          <View>
+            <Text style={{ fontSize: 13, fontWeight: '600', color: theme.text2, marginBottom: 6 }}>Раздел</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginBottom: 10 }}>
+              {NOTE_KINDS.map((k) => {
+                const active = kind === k.id;
+                return (
+                  <Pressable key={k.id} onPress={() => setKind(k.id)} style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 100, marginRight: 8, marginBottom: 6, backgroundColor: active ? theme.accent : theme.surface2, borderWidth: StyleSheet.hairlineWidth, borderColor: active ? theme.accent : theme.border }}>
+                    <Text style={{ fontSize: 14, fontWeight: '600', color: active ? '#fff' : theme.text }}>{k.label}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <Field
+              label="Текст"
+              value={text}
+              onChangeText={setText}
+              multiline
+              placeholder={kind === 'director' ? 'Что сказал режиссёр на репетиции' : kind === 'findings' ? 'Удачная находка, деталь, приём в спектакле' : 'Своё замечание по роли'}
+            />
+          </View>
+        )}
       </Sheet>
     </Screen>
   );
